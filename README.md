@@ -1,4 +1,4 @@
-# Sistema de gerenciamento cliente-Servidor via sockets
+# Sistema de gerenciamento cliente-servidor via sockets
 
 ## Sobre o projeto
 
