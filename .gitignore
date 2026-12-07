@@ -30,6 +30,6 @@ Thumbs.db
 
 *.log
 
-docker-compose.yaml
+docker-compose.yml
 pyrightconfig.json
 TASKS.md
