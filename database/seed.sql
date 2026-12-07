@@ -1,4 +1,4 @@
-USE barbearia_db;
+USE socket_db;
 
 INSERT INTO
     servico (id, nome, preco)
