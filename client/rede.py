@@ -1,29 +1,21 @@
 import json
 import logging
 import socket
+from datetime import datetime
 from typing import Any, TextIO
 
 logger = logging.getLogger(__name__)
 
+PAGAMENTOS_VALIDOS = ("APOS_CORTE", "PIX_ONLINE")
+STATUS_VALIDOS = ("AGENDADO", "ATENDIDO")
+
 
 class ClienteBarbearia:
-    """Gerencia a comunicação TCP e o protocolo JSON do cliente da barbearia."""
-
     def __init__(self) -> None:
-        """Inicializa o cliente sem conexão ativa."""
         self.sock: socket.socket | None = None
         self.leitor: TextIO | None = None
 
     def conectar(self, host: str, port: int | str) -> dict[str, Any]:
-        """Estabelece conexão TCP com o servidor.
-
-        Args:
-            host: Endereço IP do servidor.
-            port: Porta TCP em que o servidor está escutando.
-
-        Returns:
-            Dicionário com status ('ok' ou 'erro') e mensagem descritiva.
-        """
         ip = str(host).strip()
         if not ip:
             return {"status": "erro", "mensagem": "Informe o IP do servidor."}
@@ -60,14 +52,6 @@ class ClienteBarbearia:
             }
 
     def _enviar_requisicao(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Serializa o pedido em JSON (uma linha) e aguarda a resposta do servidor.
-
-        Args:
-            payload: Dicionário contendo a ação e os dados da operação.
-
-        Returns:
-            Dicionário decodificado da resposta JSON do servidor ou erro tratado.
-        """
         if not self.sock or not self.leitor:
             return {"status": "erro", "mensagem": "Conecte-se ao servidor primeiro."}
 
@@ -93,72 +77,120 @@ class ClienteBarbearia:
                 "mensagem": "Resposta inválida recebida do servidor.",
             }
 
-    def _validar_agendamento(
-        self, cliente: str, servico: str, data: str, hora: str
-    ) -> tuple[dict[str, str] | None, str | None]:
-        """Valida se os campos obrigatórios do agendamento foram preenchidos."""
-        dados = {
-            "cliente": str(cliente).strip(),
-            "servico": str(servico).strip(),
-            "data": str(data).strip(),
-            "hora": str(hora).strip(),
-        }
-        for campo, valor in dados.items():
-            if not valor:
-                return None, f"O campo '{campo}' não pode ficar vazio."
-        return dados, None
-
-    def _validar_id(self, id_agendamento: int | str) -> tuple[int | None, str | None]:
-        """Valida se o identificador numérico do registro é positivo."""
+    def _validar_id(
+        self, valor: int | str, nome_campo: str = "ID"
+    ) -> tuple[int | None, str | None]:
         try:
-            id_int = int(str(id_agendamento).strip())
+            id_int = int(str(valor).strip())
             if id_int <= 0:
-                return None, "O ID deve ser um número maior que zero."
+                return None, f"O campo '{nome_campo}' deve ser maior que zero."
             return id_int, None
         except ValueError:
-            return None, "Informe um ID numérico válido."
+            return None, f"Informe um número inteiro válido para '{nome_campo}'."
+
+    def _normalizar_data(self, data_str: str) -> tuple[str | None, str | None]:
+        texto = str(data_str).strip()
+        if not texto:
+            return None, "O campo 'data_agendamento' não pode ficar vazio."
+
+        for formato in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                data_obj = datetime.strptime(texto, formato)
+                return data_obj.strftime("%Y-%m-%d"), None
+            except ValueError:
+                continue
+
+        return None, "Data inválida. Use AAAA-MM-DD ou DD/MM/AAAA."
+
+    def _normalizar_horario(self, horario_str: str) -> tuple[str | None, str | None]:
+        texto = str(horario_str).strip()
+        if not texto:
+            return None, "O campo 'horario' não pode ficar vazio."
+
+        for formato in ("%H:%M", "%H:%M:%S"):
+            try:
+                hora_obj = datetime.strptime(texto, formato)
+                return hora_obj.strftime("%H:%M"), None
+            except ValueError:
+                continue
+
+        return None, "Horário inválido. Use o formato HH:MM (ex: 14:30)."
 
     def listar(self) -> dict[str, Any]:
-        """Solicita a listagem de todos os agendamentos cadastrados."""
         return self._enviar_requisicao({"acao": "listar"})
 
-    def criar(self, cliente: str, servico: str, data: str, hora: str) -> dict[str, Any]:
-        """Envia solicitação para cadastrar um novo agendamento."""
-        dados, erro = self._validar_agendamento(cliente, servico, data, hora)
-        if erro or dados is None:
-            return {"status": "erro", "mensagem": erro or "Dados inválidos."}
+    def criar(
+        self,
+        cliente_id: int | str,
+        barbeiro_id: int | str,
+        servico_id: int | str,
+        data_agendamento: str,
+        horario: str,
+        pagamento: str,
+        observacao: str | None = None,
+    ) -> dict[str, Any]:
+        c_id, erro_c = self._validar_id(cliente_id, "cliente_id")
+        if erro_c or c_id is None:
+            return {"status": "erro", "mensagem": erro_c or "cliente_id inválido."}
+
+        b_id, erro_b = self._validar_id(barbeiro_id, "barbeiro_id")
+        if erro_b or b_id is None:
+            return {"status": "erro", "mensagem": erro_b or "barbeiro_id inválido."}
+
+        s_id, erro_s = self._validar_id(servico_id, "servico_id")
+        if erro_s or s_id is None:
+            return {"status": "erro", "mensagem": erro_s or "servico_id inválido."}
+
+        data_iso, erro_data = self._normalizar_data(data_agendamento)
+        if erro_data or data_iso is None:
+            return {"status": "erro", "mensagem": erro_data or "Data inválida."}
+
+        hora_fmt, erro_hora = self._normalizar_horario(horario)
+        if erro_hora or hora_fmt is None:
+            return {"status": "erro", "mensagem": erro_hora or "Horário inválido."}
+
+        pag_norm = str(pagamento).strip().upper()
+        if pag_norm not in PAGAMENTOS_VALIDOS:
+            return {
+                "status": "erro",
+                "mensagem": "Pagamento inválido. Use 'APOS_CORTE' ou 'PIX_ONLINE'.",
+            }
+
+        obs_limpa = str(observacao).strip() if observacao is not None else ""
+        dados: dict[str, Any] = {
+            "cliente_id": c_id,
+            "barbeiro_id": b_id,
+            "servico_id": s_id,
+            "data_agendamento": data_iso,
+            "horario": hora_fmt,
+            "pagamento": pag_norm,
+            "observacao": obs_limpa if obs_limpa else None,
+        }
         return self._enviar_requisicao({"acao": "criar", "dados": dados})
 
-    def atualizar(
-        self,
-        id_agendamento: int | str,
-        cliente: str,
-        servico: str,
-        data: str,
-        hora: str,
-    ) -> dict[str, Any]:
-        """Envia solicitação para atualizar um agendamento existente."""
-        id_int, erro_id = self._validar_id(id_agendamento)
+    def atualizar(self, id_agendamento: int | str, status: str) -> dict[str, Any]:
+        id_int, erro_id = self._validar_id(id_agendamento, "id")
         if erro_id or id_int is None:
             return {"status": "erro", "mensagem": erro_id or "ID inválido."}
 
-        dados, erro_dados = self._validar_agendamento(cliente, servico, data, hora)
-        if erro_dados or dados is None:
-            return {"status": "erro", "mensagem": erro_dados or "Dados inválidos."}
+        status_norm = str(status).strip().upper()
+        if status_norm not in STATUS_VALIDOS:
+            return {
+                "status": "erro",
+                "mensagem": "Status inválido. Use 'AGENDADO' ou 'ATENDIDO'.",
+            }
 
         return self._enviar_requisicao(
-            {"acao": "atualizar", "id": id_int, "dados": dados}
+            {"acao": "atualizar", "id": id_int, "dados": {"status": status_norm}}
         )
 
     def excluir(self, id_agendamento: int | str) -> dict[str, Any]:
-        """Envia solicitação para excluir um agendamento pelo ID."""
-        id_int, erro_id = self._validar_id(id_agendamento)
+        id_int, erro_id = self._validar_id(id_agendamento, "id")
         if erro_id or id_int is None:
             return {"status": "erro", "mensagem": erro_id or "ID inválido."}
         return self._enviar_requisicao({"acao": "excluir", "id": id_int})
 
     def desconectar(self) -> None:
-        """Notifica o encerramento ao servidor e fecha os recursos do socket."""
         if self.sock:
             try:
                 self.sock.sendall((json.dumps({"acao": "sair"}) + "\n").encode("utf-8"))
@@ -176,14 +208,6 @@ class ClienteBarbearia:
 
     @staticmethod
     def formatar_resposta(resposta: dict[str, Any]) -> str:
-        """Converte o dicionário de resposta do servidor em texto legível para a tela.
-
-        Args:
-            resposta: Dicionário retornado pelas operações do cliente.
-
-        Returns:
-            Texto formatado pronto para exibição na interface gráfica.
-        """
         if resposta.get("status") == "erro":
             return f"[ERRO] {resposta.get('mensagem', 'Falha desconhecida.')}"
 
@@ -191,14 +215,31 @@ class ClienteBarbearia:
         if isinstance(dados, list):
             if not dados:
                 return "Nenhum agendamento cadastrado."
-            linhas = [
-                f"ID: {item.get('id')} | Cliente: {item.get('cliente')} | "
-                f"Serviço: {item.get('servico')} | {item.get('data')} às {item.get('hora')}"
-                for item in dados
-            ]
+            linhas: list[str] = []
+            for item in dados:
+                reg_id = item.get("id") or item.get("agendamento_id")
+                cliente = item.get("cliente") or f"Cliente #{item.get('cliente_id')}"
+                barbeiro = (
+                    item.get("barbeiro") or f"Barbeiro #{item.get('barbeiro_id')}"
+                )
+                servico = item.get("servico") or f"Serviço #{item.get('servico_id')}"
+                data_ag = item.get("data_agendamento", "")
+                hora_ag = item.get("horario", "")
+                status = item.get("status", "")
+                pag = item.get("pagamento")
+
+                linha = (
+                    f"ID: {reg_id} | {cliente} | {servico} | {barbeiro} | "
+                    f"{data_ag} às {hora_ag}"
+                )
+                if pag:
+                    linha += f" | Pagamento: {pag}"
+                if status:
+                    linha += f" | Status: {status}"
+                linhas.append(linha)
             return "\n".join(linhas)
 
         if isinstance(dados, dict):
-            return f"[OK] Registro salvo: {dados}"
+            return f"[OK] Operação concluída: {dados}"
 
         return f"[OK] {resposta.get('mensagem', 'Operação concluída com sucesso.')}"
