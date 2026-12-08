@@ -216,13 +216,16 @@ def buscar_agendamento_por_id(agendamento_id: int) -> dict[str, Any] | None:
         return cursor.fetchone()
 
 
-def listar_todos_os_agendamentos() -> list[dict[str, Any]]:
-    """Retorna todos os agendamentos cadastrados no banco de dados.
+def listar_todos_os_agendamentos(cliente_id: int) -> list[dict[str, Any]]:
+    """Retorna todos os agendamentos de um cliente específico.
+
+    Args:
+        cliente_id: Identificador do cliente cujos agendamentos serão listados.
 
     Returns:
-        Uma lista de dicionários com os dados de todos os agendamentos cadastrados, no
-        mesmo formato de buscar_agendamento_por_id. A lista fica vazia se não há
-        nenhum agendamento.
+        Uma lista de dicionários com os dados dos agendamentos do cliente, no
+        mesmo formato de buscar_agendamento_por_id. A lista fica vazia se o
+        cliente não possui nenhum agendamento.
     """
     query = """
         SELECT
@@ -236,9 +239,11 @@ def listar_todos_os_agendamentos() -> list[dict[str, Any]]:
             observacao,
             status
         FROM agendamento
+        WHERE cliente_id = %s
+        ORDER BY data_agendamento, horario
     """
     with _cursor(dictionary=True) as cursor:
-        cursor.execute(query)
+        cursor.execute(query, (cliente_id,))
         return cursor.fetchall()
 
 
