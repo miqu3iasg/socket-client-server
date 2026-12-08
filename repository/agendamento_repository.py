@@ -6,11 +6,6 @@ from mysql.connector import Error, IntegrityError, errorcode
 
 from database.connection import connect
 
-# PENDENTE: falta só aplicar a função _cursor() nos outros métodos, é só seguir o padrão.
-# Alguns métodos já estão usando ela, mas ainda faltam outros que ainda estão no padrão
-# antigo do outro projeto que a gente apresentou. OBS: Esse comentário deve ser removido
-# depois de terminar a refatoração
-
 
 @contextmanager
 def _cursor(dictionary: bool = False) -> Iterator[Any]:
@@ -37,16 +32,18 @@ def _cursor(dictionary: bool = False) -> Iterator[Any]:
         do bloco falhar. A transação sofre rollback antes de o erro ser propagado.
     """
     cnx = connect()
+    cursor = None
     try:
-        cursor = cnx.cursor(dictionary=True)
+        cursor = cnx.cursor(dictionary=dictionary)
         yield cursor
         cnx.commit()
     except Error:
         cnx.rollback()
         raise
     finally:
+        if cursor is not None:
+            cursor.close()
         cnx.close()
-        cursor.close()
 
 
 def criar_agendamento(
@@ -108,7 +105,7 @@ def criar_agendamento(
                     observacao,
                 ),
             )
-        return cast(int, cursor.lastrowid)
+            return cast(int, cursor.lastrowid)
     except IntegrityError as err:
         if err.errno == errorcode.ER_DUP_ENTRY:
             raise ValueError(
@@ -143,7 +140,6 @@ def listar_horarios_ocupados(
         SELECT horario FROM agendamento
         WHERE barbeiro_id = %s AND data_agendamento = %s
     """
-    cnx = connect()
     with _cursor(dictionary=True) as cursor:
         cursor.execute(query, (barbeiro_id, data_agendamento))
         return [linha["horario"] for linha in cursor.fetchall()]
@@ -241,17 +237,13 @@ def listar_todos_os_agendamentos() -> list[dict[str, Any]]:
             status
         FROM agendamento
     """
-    cnx = connect()
-    try:
-        cursor = cnx.cursor(dictionary=True)
+    with _cursor(dictionary=True) as cursor:
         cursor.execute(query)
         return cursor.fetchall()
-    finally:
-        cnx.close()
 
 
 def existe_conflito_de_horario(
-    barbeiro_id: int, data_agendamento: date | str, horario: str
+    barbeiro_id: int, data_agendamento: date | str, horario: time | str
 ) -> bool:
     """Verifica se um barbeiro já tem agendamento em uma data e horário.
 
@@ -270,13 +262,9 @@ def existe_conflito_de_horario(
         SELECT id FROM agendamento
         WHERE barbeiro_id = %s AND data_agendamento = %s AND horario = %s
     """
-    cnx = connect()
-    try:
-        cursor = cnx.cursor()
+    with _cursor() as cursor:
         cursor.execute(query, (barbeiro_id, data_agendamento, horario))
         return cursor.fetchone() is not None
-    finally:
-        cnx.close()
 
 
 def atualizar_status_do_agendamento(agendamento_id: int, status: str) -> bool:
@@ -295,17 +283,9 @@ def atualizar_status_do_agendamento(agendamento_id: int, status: str) -> bool:
         'ATENDIDO' (viola o CHECK da tabela).
     """
     query = "UPDATE agendamento SET status = %s WHERE id = %s"
-    cnx = connect()
-    try:
-        cursor = cnx.cursor()
+    with _cursor() as cursor:
         cursor.execute(query, (status, agendamento_id))
-        cnx.commit()
         return cursor.rowcount > 0
-    except Exception:
-        cnx.rollback()
-        raise
-    finally:
-        cnx.close()
 
 
 def excluir_agendamento(agendamento_id: int) -> bool:
@@ -319,14 +299,6 @@ def excluir_agendamento(agendamento_id: int) -> bool:
         agendamento no banco de dados com o ID informado.
     """
     query = "DELETE FROM agendamento WHERE id = %s"
-    cnx = connect()
-    try:
-        cursor = cnx.cursor()
+    with _cursor() as cursor:
         cursor.execute(query, (agendamento_id,))
-        cnx.commit()
         return cursor.rowcount > 0
-    except Exception:
-        cnx.rollback()
-        raise
-    finally:
-        cnx.close()

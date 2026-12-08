@@ -28,3 +28,5 @@ VALUES
     (4, 'Cleito Rasta', 'Disponível')
 ON DUPLICATE KEY UPDATE
     nome = VALUES(nome);
+
+-- TODO: adicionar agendamentos
