@@ -359,8 +359,14 @@ def process_request(line: str) -> dict | None:
         return None
 
     if action == "listar":
-        data = repository.listar_todos_os_agendamentos()
-        return build_success_list_response(data)
+        data, message = get_data(request)
+        if message:
+            return build_error_message_response(message)
+        cliente_id, message = validate_id(data.get("cliente_id"), "cliente_id")
+        if message:
+            return build_error_message_response(message)
+        values = repository.listar_todos_os_agendamentos(cliente_id)
+        return build_success_list_response(values)
 
     if action == "criar":
         data, message = get_data(request)
