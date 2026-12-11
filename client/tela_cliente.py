@@ -1,86 +1,103 @@
+import threading
 import customtkinter as ctk
 from tkinter import messagebox
 from client import ClienteBarbearia
-#Configuração.aparencia
-ctk.set_appearance_mode('ligth')
-ctk.set_default_color_theme("green")
-#Criação.da.janela.principal
-app = ctk.CTk()
-app.title('Barbearia - Área do Cliente')
-app.geometry('800x550')
 
-cliente = ClienteBarbearia()
+# Valores padrão
+IP_PADRAO = "127.0.0.1"
+PORTA_PADRAO = "5000"
 
-def conectar():
-    ip = campo_ip.get().strip()
-    porta = campo_porta.get().strip()
 
-    if ip == "":
-        ip = "127.0.0.1"
+class TelaCliente:
+    def __init__(self):
+        ctk.set_appearance_mode("Light")
+        ctk.set_default_color_theme("green")
 
-    if porta == "":
-        porta = "5000"
+        self.app = ctk.CTk()
+        self.app.title("Barbearia - Área do Cliente")
+        self.app.geometry("800x550")
+        self.cliente = ClienteBarbearia()
 
-        try:
-            porta = int(porta)
-        except ValueError:
-            messagebox.showerror("Erro, Digite uma porta válida.")
+        self.criar_componentes()
+        self.app.protocol("WM_DELETE_WINDOW", self.fechar)
+
+    # ---------- Componentes da tela ----------
+    def criar_componentes(self):
+        ctk.CTkLabel(self.app, text="Barbearia", font=("Arial", 30, "bold")).pack(pady=40)
+        ctk.CTkLabel(self.app, text="Área do Cliente", font=("Arial", 20)).pack(pady=10)
+        ctk.CTkLabel(self.app, text="Preencha os campos abaixo:", font=("Arial", 13)).pack(pady=10)
+
+        self.campo_ip = ctk.CTkEntry(self.app, placeholder_text="Digite o IP do servidor", width=300)
+        self.campo_ip.pack(pady=10)
+        self.campo_ip.insert(0, IP_PADRAO)
+
+        self.campo_porta = ctk.CTkEntry(self.app, placeholder_text="Digite a porta", width=300)
+        self.campo_porta.pack(pady=10)
+        self.campo_porta.insert(0, PORTA_PADRAO)
+
+        self.botao = ctk.CTkButton(self.app, text="Conectar", command=self.conectar, width=300)
+        self.botao.pack(pady=20)
+
+    # ---------- Comportamento da interface ----------
+    def ip_valido(self, ip):
+        # Um IP tem 4 números separados por ponto, de 0 a 255
+        partes = ip.split(".")
+        if len(partes) != 4:
+            return False
+        for parte in partes:
+            if not parte.isdigit() or int(parte) > 255:
+                return False
+        return True
+
+    def conectar(self):
+        ip = self.campo_ip.get().strip() or IP_PADRAO
+        porta = self.campo_porta.get().strip() or PORTA_PADRAO
+
+        if not self.ip_valido(ip):
+            messagebox.showerror("Erro", "Digite um IP válido.")
             return
 
-    resposta = cliente.conectar(ip, porta)
+        # Só converte se forem números, e confere o intervalo
+        if not porta.isdigit() or not 1 <= int(porta) <= 65535:
+            messagebox.showerror("Erro", "Digite uma porta válida (1 a 65535).")
+            return
 
-    if resposta["status"] == "ok":
-        messagebox.showinfo("Sucesso", resposta["mensagem"])
-        botao.configure(state="disabled")
-    else:
-        messagebox.showerror("Erro", resposta["mensagem"])
+        # Desabilita o botão e conecta em outra thread para a janela não travar
+        self.botao.configure(state="disabled", text="Conectando...")
+        threading.Thread(target=self.tentar_conectar, args=(ip, int(porta)), daemon=True).start()
 
+    def tentar_conectar(self, ip, porta):
+        # Roda na thread: não mexe na interface direto
+        try:
+            resposta = self.cliente.conectar(ip, porta)
+        except Exception as erro:
+            resposta = {"status": "erro", "mensagem": "Não foi possível conectar: " + str(erro)}
 
-titulo = ctk.CTkLabel(
+        # Pede para a janela principal mostrar o resultado
+        self.app.after(0, self.mostrar_resultado, resposta)
 
-    app,
-    text="Barbearia",
-    font=("Arial", 30, "bold")
-)
-titulo.pack(pady=40)
+    def mostrar_resultado(self, resposta):
+        self.botao.configure(text="Conectar")
 
-subtitulo = ctk.CTkLabel(
-    app,
-    text="Área do Cliente",
-    font=("Arial", 20)
-)
-subtitulo.pack(pady=10)
+        if resposta["status"] == "ok":
+            messagebox.showinfo("Sucesso", resposta["mensagem"])
+        else:
+            messagebox.showerror("Erro", resposta["mensagem"])
+            self.botao.configure(state="normal")
 
-campo_ip = ctk.CTkEntry(
-    app,
-    placeholder_text="Digite o IP do servidor",
-    width=300
-)
-campo_ip.pack(pady=10)
-campo_ip.insert(0, "127.0.0.1")
-
-campo_porta = ctk.CTkEntry(
-    app,
-    placeholder_text="Digite a porta",
-    width=300
-)
-campo_porta.pack(pady=10)
-campo_porta.insert(0, "5000")
-
-botao = ctk.CTkButton(
-    app,
-    text="Conectar",
-    command=conectar,
-    width=300
-)
-botao.pack(pady=20)
-
-def fechar():
-    cliente.desconectar()
-    app.destroy()
+    def fechar(self):
+        # Se desconectar der erro, ignora e fecha a janela mesmo assim
+        try:
+            self.cliente.desconectar()
+        except Exception:
+            pass
+        self.app.destroy()
 
 
-app.protocol("WM_DELETE_WINDOW", fechar)
+def main():
+    tela = TelaCliente()
+    tela.app.mainloop()
 
 
-app.mainloop()
+if __name__ == "__main__":
+    main()  
