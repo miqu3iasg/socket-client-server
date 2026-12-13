@@ -330,7 +330,7 @@ def validate_create_agendamento_data(
     return campos, None
 
 
-def process_request(line: str) -> dict | None:
+def process_request(line: str, addr: tuple[str, int] | None = None) -> dict | None:
     """Interpreta uma requisição JSON e executa a ação solicitada.
 
     As ações suportadas, informadas no campo `acao`, são: "sair", "listar",
@@ -338,6 +338,8 @@ def process_request(line: str) -> dict | None:
 
     Args:
         line: Linha de texto contendo a requisição em formato JSON.
+        addr: Endereço IP e porta do cliente conectado, usado para logar quem
+            enviou a requisição.
 
     Returns:
         Dicionário com a resposta que será enviada ao cliente, ou None quando a
@@ -356,7 +358,10 @@ def process_request(line: str) -> dict | None:
         return build_error_message_response("Requisição inválida.")
 
     action = request.get("acao")
-    logger.info("Ação recebida!")
+    if addr:
+        logger.info("IP=%s Ação=%s", addr[0], action)
+    else:
+        logger.info("Ação recebida!")
 
     if action == "sair":
         return None
@@ -414,7 +419,7 @@ def process_request(line: str) -> dict | None:
     return build_error_message_response(f"Ação desconhecida: '{action}'.")
 
 
-def handle_line(raw: bytes) -> dict | None:
+def handle_line(raw: bytes, addr: tuple[str, int]) -> dict | None:
     """Decodifica uma linha recebida do cliente e a processa com segurança.
 
     Erros de banco de dados e erros inesperados são registrados no log e
@@ -422,6 +427,7 @@ def handle_line(raw: bytes) -> dict | None:
 
     Args:
         raw: Linha recebida do cliente, em bytes, codificada em UTF-8.
+        addr: Endereço IP e porta do cliente conectado.
 
     Returns:
         Dicionário com a resposta que será enviada ao cliente, ou None quando a
@@ -429,7 +435,7 @@ def handle_line(raw: bytes) -> dict | None:
     """
     try:
         line = raw.decode("utf-8").strip()
-        return process_request(line)
+        return process_request(line, addr)
     except MySQLError:
         logger.exception("Erro no banco de dados")
         return build_error_message_response("Erro interno do server")
@@ -486,7 +492,7 @@ def handle_client(conn: socket.socket, addr: tuple[str, int]) -> None:
                     logger.warning("Cliente caiu no meio da mensagem")
                 break
 
-            response = handle_line(raw)
+            response = handle_line(raw, addr)
 
             if response is None:
                 break
