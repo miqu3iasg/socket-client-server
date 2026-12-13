@@ -494,6 +494,10 @@ def handle_client(conn: socket.socket, addr: tuple[str, int]) -> None:
             send_json(conn, response)
             logger.info("Resposta: %s", response.get("status"))
 
+    except ConnectionResetError:
+        logger.warning("Conexão resetada pelo cliente %s:%s", *addr)
+    except BrokenPipeError:
+        logger.warning("Pipe quebrado com cliente %s:%s", *addr)
     except OSError as err:
         logger.warning("Erro de comunicação com %s:%s: %s", *addr, err)
 
