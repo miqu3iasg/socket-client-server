@@ -539,6 +539,7 @@ def run_server(host: str, port: int) -> None:
                 conn, addr = server.accept()
             except socket.timeout:
                 continue
+            conn.settimeout(5.0)
             # Cada cliente é atendido em uma thread própria, assim um cliente não
             # bloqueia os outros. Com daemon=True, as threads não impedem o servidor de
             # encerrar, mesmo que ainda existam clientes conectados.
