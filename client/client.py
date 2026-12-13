@@ -116,8 +116,9 @@ class ClienteBarbearia:
 
         return None, "Horário inválido. Use o formato HH:MM (ex: 14:30)."
 
-    def listar(self) -> dict[str, Any]:
-        return self._enviar_requisicao({"acao": "listar"})
+    def listar(self, cliente_id: int | str | None = None) -> dict[str, Any]:
+        dados = {"cliente_id": cliente_id} if cliente_id is not None else None
+        return self._enviar_requisicao({"acao": "listar", "dados": dados})
 
     def criar(
         self,

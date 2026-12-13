@@ -124,6 +124,12 @@ class TelaAgendamentos:
             font=("Arial", 13),
         ).pack(pady=(35, 15))
 
+        ctk.CTkLabel(aba, text="ID do cliente:").pack(pady=(10, 0))
+        self.campo_cliente_id_listar = ctk.CTkEntry(
+            aba, placeholder_text="Ex: 1", width=200
+        )
+        self.campo_cliente_id_listar.pack(pady=(0, 10))
+
         ctk.CTkButton(aba, text="Listar", command=self.listar, width=200).pack()
 
     def _montar_aba_atualizar(self, aba: ctk.CTkFrame) -> None:
@@ -195,7 +201,9 @@ class TelaAgendamentos:
         )
 
     def listar(self) -> None:
-        self._executar(self.cliente.listar)
+        cliente_id = self.campo_cliente_id_listar.get().strip()
+        cliente_id_int = int(cliente_id) if cliente_id else None
+        self._executar(self.cliente.listar, cliente_id_int)
 
     def atualizar(self) -> None:
         self._executar(
