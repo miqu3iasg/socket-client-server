@@ -13,6 +13,7 @@ from mysql.connector import Error as MySQLError
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import repository.agendamento_repository as repository
+import repository.cliente_repository as cliente_repository
 
 logger = logging.getLogger(__name__)
 
@@ -374,6 +375,10 @@ def process_request(line: str, addr: tuple[str, int] | None = None) -> dict | No
         if message:
             return build_error_message_response(message)
         values = repository.listar_agendamentos_view(cliente_id)
+        return build_success_list_response(values)
+
+    if action == "listar_clientes":
+        values = cliente_repository.listar_clientes()
         return build_success_list_response(values)
 
     if action == "criar":
