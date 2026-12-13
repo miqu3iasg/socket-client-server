@@ -117,7 +117,7 @@ Toda requisição é um objeto com o campo `acao` e, conforme a ação, os campo
 
 | Campo   | Obrigatório em         | Descrição                                                                                                                       |
 | ------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `acao`  | todas                  | Nome da operação: `listar`, `criar`, `atualizar`, `excluir` ou `sair`                                                           |
+| `acao`  | todas                  | Nome da operação: `listar`, `listar_clientes`, `criar`, `atualizar`, `excluir` ou `sair`                                       |
 | `id`    | `atualizar`, `excluir` | Inteiro maior que zero                                                                                                          |
 | `dados` | `criar`                | Objeto com `cliente_id`, `barbeiro_id`, `servico_id`, `data_agendamento`, `horario`, `pagamento` e, opcionalmente, `observacao` |
 | `dados` | `atualizar`            | Objeto com `status` (`AGENDADO` ou `ATENDIDO`)                                                                                  |
@@ -178,6 +178,34 @@ Resposta (lista vazia quando não há registros):
             "servico": "Barba",
             "data": "10/12/2026",
             "hora": "15:00"
+        }
+    ]
+}
+```
+
+#### `listar_clientes`
+
+Retorna todos os clientes cadastrados.
+
+Requisição:
+
+```json
+{ "acao": "listar_clientes" }
+```
+
+Resposta (lista vazia quando não há registros):
+
+```json
+{
+    "status": "ok",
+    "dados": [
+        {
+            "id": 1,
+            "nome": "André Souza"
+        },
+        {
+            "id": 2,
+            "nome": "João Pereira"
         }
     ]
 }
