@@ -382,12 +382,16 @@ O servidor lê essas variáveis via `python-dotenv` e só o servidor acessa o My
 A partir da raiz do projeto:
 
 ```bash
-python -m server.server
+python server/server.py
 ```
 
 O servidor escuta em `0.0.0.0:5000`. Para a apresentação em dois computadores, mostre o IP da máquina (ex. `ipconfig` no Windows) para que o cliente se conecte por ele. O firewall do Windows pode bloquear o Python na primeira execução.
 
-> **Por que não `python server/server.py`?** Esse comando falha com `ModuleNotFoundError: repository`, pois o Python não encontra o pacote `repository` ao executar o arquivo diretamente. Sempre use `python -m server.server` a partir da raiz.
+Também pode ser executado como módulo, se preferir:
+
+```bash
+python -m server.server
+```
 
 Encerre o servidor com `Ctrl+C`; o encerramento é feito de forma limpa.
 
