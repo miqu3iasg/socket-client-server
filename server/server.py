@@ -368,7 +368,7 @@ def process_request(line: str) -> dict | None:
         cliente_id, message = validate_id(data.get("cliente_id"), "cliente_id")
         if message:
             return build_error_message_response(message)
-        values = repository.listar_todos_os_agendamentos(cliente_id)
+        values = repository.listar_agendamentos_view(cliente_id)
         return build_success_list_response(values)
 
     if action == "criar":

@@ -247,6 +247,39 @@ def listar_todos_os_agendamentos(cliente_id: int) -> list[dict[str, Any]]:
         return cursor.fetchall()
 
 
+def listar_agendamentos_view(cliente_id: int) -> list[dict[str, Any]]:
+    """Retorna os agendamentos de um cliente usando a view vw_agendamentos.
+
+    A view já faz o JOIN entre agendamento, cliente, barbeiro e servico,
+    devolvendo nomes amigáveis (cliente, barbeiro, servico) em vez de apenas
+    IDs.
+
+    Args:
+        cliente_id: Identificador do cliente cujos agendamentos serão listados.
+
+    Returns:
+        Uma lista de dicionários com os dados dos agendamentos do cliente,
+        incluindo os nomes de cliente, barbeiro e serviço. A lista fica vazia se
+        o cliente não possui nenhum agendamento.
+    """
+    query = """
+        SELECT
+            agendamento_id,
+            cliente,
+            barbeiro,
+            servico,
+            data_agendamento,
+            horario,
+            status
+        FROM vw_agendamentos
+        WHERE cliente_id = %s
+        ORDER BY agendamento_id
+    """
+    with _cursor(dictionary=True) as cursor:
+        cursor.execute(query, (cliente_id,))
+        return cursor.fetchall()
+
+
 def existe_conflito_de_horario(
     barbeiro_id: int, data_agendamento: date | str, horario: time | str
 ) -> bool:

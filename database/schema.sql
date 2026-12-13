@@ -76,6 +76,7 @@ ORDER BY
 CREATE VIEW vw_agendamentos AS
 SELECT
     a.id AS agendamento_id,
+    a.cliente_id AS cliente_id,
     c.nome AS cliente,
     a.data_agendamento,
     b.nome AS barbeiro,
