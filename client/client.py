@@ -14,6 +14,8 @@ class ClienteBarbearia:
     def __init__(self) -> None:
         self.sock: socket.socket | None = None
         self.leitor: TextIO | None = None
+        self.host: str | None = None
+        self.port: int | None = None
 
     def conectar(self, host: str, port: int | str) -> dict[str, Any]:
         ip = str(host).strip()
@@ -39,43 +41,75 @@ class ClienteBarbearia:
             self.sock.settimeout(5.0)
             self.sock.connect((ip, porta_int))
             self.leitor = self.sock.makefile("r", encoding="utf-8")
+            self.host = ip
+            self.port = porta_int
             logger.info("Conectado ao servidor em %s:%s", ip, porta_int)
             return {"status": "ok", "mensagem": f"Conectado a {ip}:{porta_int}"}
 
         except (TimeoutError, ConnectionRefusedError, OSError) as exc:
             logger.warning("Falha ao conectar em %s:%s - %s", ip, porta_int, exc)
-            self.sock = None
-            self.leitor = None
+            self._limpar_socket()
             return {
                 "status": "erro",
                 "mensagem": "Servidor desligado ou inacessível. Verifique o IP e a porta.",
             }
 
-    def _enviar_requisicao(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def _limpar_socket(self) -> None:
+        if self.leitor:
+            try:
+                self.leitor.close()
+            except OSError:
+                pass
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        self.sock = None
+        self.leitor = None
+
+    def _reconectar(self) -> bool:
+        if not self.host or not self.port:
+            return False
+        resposta = self.conectar(self.host, self.port)
+        return resposta.get("status") == "ok"
+
+    def _enviar_uma_vez(self, mensagem: str) -> tuple[dict[str, Any] | None, bool]:
         if not self.sock or not self.leitor:
-            return {"status": "erro", "mensagem": "Conecte-se ao servidor primeiro."}
+            return None, True
 
         try:
-            mensagem = json.dumps(payload, ensure_ascii=False) + "\n"
             self.sock.sendall(mensagem.encode("utf-8"))
-
             linha = self.leitor.readline()
             if not linha:
-                self.desconectar()
-                return {"status": "erro", "mensagem": "O servidor encerrou a conexão."}
-
-            return json.loads(linha)
-
+                self._limpar_socket()
+                return None, True
+            return json.loads(linha), False
         except (TimeoutError, ConnectionResetError, BrokenPipeError, OSError) as exc:
             logger.error("Erro de comunicação TCP: %s", exc)
-            self.desconectar()
-            return {"status": "erro", "mensagem": "Conexão perdida com o servidor."}
+            self._limpar_socket()
+            return None, True
         except json.JSONDecodeError as exc:
             logger.error("Resposta JSON inválida do servidor: %s", exc)
             return {
                 "status": "erro",
                 "mensagem": "Resposta inválida recebida do servidor.",
-            }
+            }, False
+
+    def _enviar_requisicao(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not self.sock or not self.leitor:
+            return {"status": "erro", "mensagem": "Conecte-se ao servidor primeiro."}
+
+        mensagem = json.dumps(payload, ensure_ascii=False) + "\n"
+        resposta, caiu = self._enviar_uma_vez(mensagem)
+
+        if caiu and self._reconectar():
+            resposta, caiu = self._enviar_uma_vez(mensagem)
+
+        if caiu or resposta is None:
+            return {"status": "erro", "mensagem": "Conexão perdida com o servidor."}
+
+        return resposta
 
     def _validar_id(
         self, valor: int | str, nome_campo: str = "ID"
@@ -116,9 +150,16 @@ class ClienteBarbearia:
 
         return None, "Horário inválido. Use o formato HH:MM (ex: 14:30)."
 
-    def listar(self, cliente_id: int | str | None = None) -> dict[str, Any]:
-        dados = {"cliente_id": cliente_id} if cliente_id is not None else None
-        return self._enviar_requisicao({"acao": "listar", "dados": dados})
+    def listar(self, cliente_id: int | str) -> dict[str, Any]:
+        c_id, erro_c = self._validar_id(cliente_id, "cliente_id")
+        if erro_c or c_id is None:
+            return {"status": "erro", "mensagem": erro_c or "cliente_id inválido."}
+        return self._enviar_requisicao(
+            {"acao": "listar", "dados": {"cliente_id": c_id}}
+        )
+
+    def listar_clientes(self) -> dict[str, Any]:
+        return self._enviar_requisicao({"acao": "listar_clientes"})
 
     def criar(
         self,
@@ -197,15 +238,8 @@ class ClienteBarbearia:
                 self.sock.sendall((json.dumps({"acao": "sair"}) + "\n").encode("utf-8"))
             except OSError:
                 pass
-            try:
-                if self.leitor:
-                    self.leitor.close()
-                self.sock.close()
-            except OSError:
-                pass
             logger.info("Conexão encerrada pelo cliente")
-        self.sock = None
-        self.leitor = None
+        self._limpar_socket()
 
     @staticmethod
     def formatar_resposta(resposta: dict[str, Any]) -> str:
@@ -215,9 +249,13 @@ class ClienteBarbearia:
         dados = resposta.get("dados")
         if isinstance(dados, list):
             if not dados:
-                return "Nenhum agendamento cadastrado."
+                return "Nenhum registro encontrado."
             linhas: list[str] = []
             for item in dados:
+                if "nome" in item and "data_agendamento" not in item:
+                    linhas.append(f"ID: {item.get('id')} | Nome: {item.get('nome')}")
+                    continue
+
                 reg_id = item.get("id") or item.get("agendamento_id")
                 cliente = item.get("cliente") or f"Cliente #{item.get('cliente_id')}"
                 barbeiro = (
