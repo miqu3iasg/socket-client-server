@@ -97,8 +97,6 @@ O servidor atende **vários clientes ao mesmo tempo**. Os dados são compartilha
 
 ### Modelo de dados para agendamento
 
-> Os modelos de dados ainda estão sendo revisados e podem ser alterados durante o decorrer do projeto. Essa é somente a estrutura inicial nessa primeira fase do processo de implementação. Os nomes das colunas abaixo refletem o `database/schema.sql`; a view `vw_agendamentos` expõe nomes amigáveis (`cliente`, `barbeiro`, `servico`, `data_agendamento`, `horario`, `status`) para o `listar`.
-
 | Campo              | Tipo         | Descrição                                  |
 | ------------------ | ------------ | ------------------------------------------ |
 | `id`               | inteiro > 0  | Identificador único, gerado pelo servidor  |
@@ -316,14 +314,6 @@ C → {"acao":"excluir","id":99}
 S → {"status":"erro","mensagem":"Agendamento 99 não encontrado."}
 C → {"acao":"sair"}
 ```
-
-## Tecnologias previstas
-
-- **Python:** linguagem utilizada no desenvolvimento do cliente e do servidor.
-- **Sockets TCP:** comunicação entre cliente e servidor.
-- **CustomTkinter:** desenvolvimento da interface gráfica do cliente.
-- **JSON:** formato utilizado na troca de mensagens.
-- **MySQL:** sistema de gerenciamento do banco de dados.
 
 ## Como executar
 
