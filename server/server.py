@@ -2,12 +2,15 @@ import json
 import logging
 import os
 import socket
+import sys
 import threading
 from datetime import date, datetime, timedelta
 from typing import Any
 
 from dotenv import load_dotenv
 from mysql.connector import Error as MySQLError
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import repository.agendamento_repository as repository
 
